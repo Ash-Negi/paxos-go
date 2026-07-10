@@ -13,7 +13,10 @@ Zero dependencies outside the standard library.
 | --- | --- |
 | [`paxos/`](paxos/) | The consensus protocol. Each peer is both proposer and acceptor; peers talk over TCP. Manages a sequence of instances (a log), garbage-collected via `Done`/`Min`. |
 | [`kvstore/`](kvstore/) | Replicated key-value store layered on `paxos`. Linearizable Get/Put, at-most-once Put across client retries. |
-| [`internal/rpc/`](internal/rpc/) | Minimal gob-over-TCP transport shared by both packages, with the fault-injection knobs (dropped requests, lost replies, deaf peers) the tests rely on. |
+| [`shardmaster/`](shardmaster/) | Assigns shards of the keyspace to replica groups; itself a small Paxos-replicated service so all master replicas agree on the config history. |
+| [`shardkv/`](shardkv/) | Key-value store sharded across multiple independent `kvstore`-style replica groups, each with its own Paxos log. Reconfiguration and shard handoff run through the same log. |
+| [`internal/rpc/`](internal/rpc/) | Minimal gob-over-TCP transport shared by all four service packages, with the fault-injection knobs (dropped requests, lost replies, deaf peers) the tests rely on. |
+| [`internal/hashchain/`](internal/hashchain/) | The FNV-1a value-chaining scheme behind PutHash, shared by `kvstore` and `shardkv`. |
 | [`cmd/paxos-server/`](cmd/paxos-server/) | HTTP demo — a Paxos cluster behind `/propose`, `/status`, `/done`, `/min`, `/max`, `/cluster`. Runs all peers in one process locally, or one peer per process for Kubernetes. |
 | [`docs/`](docs/) | Protocol invariants and the non-obvious design decisions. |
 | [`k8s/`](k8s/) | StatefulSet deployment: one pod per peer, headless service for peer discovery, minikube-ready. |
@@ -24,8 +27,8 @@ Zero dependencies outside the standard library.
 - [x] Log compaction via `Done`/`Min` (peers gossip their done sequence)
 - [x] Failure tests: unreliable network, deaf peers, late-joining peers, RPC-count bounds
 - [x] Replicated key-value store with linearizable Get/Put and at-most-once Put
+- [x] Sharded KV store across multiple Paxos groups, with live reconfiguration and shard handoff
 - [x] Kubernetes deployment (StatefulSet, one pod per peer)
-- [ ] Sharded KV store across multiple Paxos groups
 - [ ] Write-ahead log for crash-and-restart safety
 - [ ] Log catch-up and snapshot transfer for rejoining nodes
 - [ ] Prometheus metrics
@@ -41,6 +44,12 @@ go test -race -short ./...
   to 13, and RPC-count bounds.
 - `kvstore` — basic put/get, concurrent clients, and PutHash chains under an
   unreliable network (the strongest at-most-once probe in the suite).
+- `shardmaster` — join/leave/move, historical config queries, concurrent
+  reconfiguration, and minimal-transfer checks (joining/leaving a group
+  never moves a shard that didn't need to move).
+- `shardkv` — reconfiguration while serving live traffic, killed replicas
+  and killed groups, and concurrent PutHash chains racing live shard moves
+  under an unreliable network.
 
 Dropping `-short` adds two scalability characterization runs that measure
 throughput and RPCs per agreement at cluster sizes 3–13, with and without
@@ -99,6 +108,8 @@ then re-apply.
   garbage collection.
 - [docs/kvstore.md](docs/kvstore.md) — the store layer: request dedup,
   serialized agreement, catch-up, idempotency.
+- [docs/sharding.md](docs/sharding.md) — shardmaster/shardkv: reconfiguration
+  as a Paxos op, shard handoff, and the dedup-cache merge on transfer.
 
 ## Requirements
 
