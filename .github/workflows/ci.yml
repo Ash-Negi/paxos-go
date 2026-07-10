@@ -13,6 +13,8 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version: "1.23"
+          # No dependencies, so no go.sum for the cache to key on.
+          cache: false
       - name: Check formatting
         run: test -z "$(gofmt -l .)"
       - name: Vet
