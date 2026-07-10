@@ -1,0 +1,48 @@
+# One pod per Paxos peer. StatefulSet gives each pod a stable ordinal
+# (paxos-0, paxos-1, paxos-2); the server derives its PEER_INDEX from the
+# hostname's trailing ordinal, so no startup shell is needed. The headless
+# service "paxos" provides DNS for pod-to-pod RPCs.
+#
+# NOTE: no persistent storage yet — pod restarts wipe Paxos state. A
+# write-ahead log and embedded storage are on the roadmap and will be wired
+# in via volumeClaimTemplates once they land.
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: paxos
+spec:
+  serviceName: paxos
+  replicas: 3
+  selector:
+    matchLabels:
+      app: paxos
+  template:
+    metadata:
+      labels:
+        app: paxos
+    spec:
+      terminationGracePeriodSeconds: 5
+      containers:
+        - name: paxos
+          image: paxos-server:latest
+          imagePullPolicy: IfNotPresent
+          envFrom:
+            - configMapRef:
+                name: paxos-config
+          ports:
+            - name: paxos-rpc
+              containerPort: 9100
+            - name: http
+              containerPort: 8080
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8080
+            initialDelaySeconds: 2
+            periodSeconds: 3
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 8080
+            initialDelaySeconds: 10
+            periodSeconds: 10
