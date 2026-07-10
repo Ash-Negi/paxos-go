@@ -4,12 +4,7 @@
 // and at-most-once Put even across retries.
 package kvstore
 
-import (
-	"encoding/gob"
-	"hash/fnv"
-	"io"
-	"strconv"
-)
+import "encoding/gob"
 
 // Err values carried in RPC replies.
 const (
@@ -65,12 +60,4 @@ type Op struct {
 func init() {
 	// Ops travel inside interface-typed fields of paxos messages.
 	gob.Register(Op{})
-}
-
-// hashChain is the PutHash combining function: FNV-1a over prev+val,
-// rendered as the decimal string of the 32-bit sum.
-func hashChain(prev, val string) string {
-	h := fnv.New32a()
-	io.WriteString(h, prev+val)
-	return strconv.FormatUint(uint64(h.Sum32()), 10)
 }

@@ -1,10 +1,12 @@
 package kvstore
 
 import (
+	"fmt"
 	"sync"
 	"sync/atomic"
 	"time"
 
+	"github.com/Ash-Negi/paxos-go/internal/hashchain"
 	"github.com/Ash-Negi/paxos-go/internal/rpc"
 	"github.com/Ash-Negi/paxos-go/paxos"
 )
@@ -128,7 +130,7 @@ func (s *Server) apply(op Op) (err, value string) {
 		}
 		old := s.data[op.Key]
 		if op.DoHash {
-			s.data[op.Key] = hashChain(old, op.Value)
+			s.data[op.Key] = hashchain.Next(old, op.Value)
 		} else {
 			s.data[op.Key] = op.Value
 			old = "" // only PutHash callers need the old value; save memory
@@ -178,10 +180,6 @@ func (s *Server) dispatch(method string, decode func(any) error) (any, error) {
 		s.Put(&args, &reply)
 		return &reply, nil
 	default:
-		return nil, errUnknownMethod(method)
+		return nil, fmt.Errorf("kvstore: unknown method %q", method)
 	}
 }
-
-type errUnknownMethod string
-
-func (e errUnknownMethod) Error() string { return "kvstore: unknown method " + string(e) }
